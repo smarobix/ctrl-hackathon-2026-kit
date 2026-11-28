@@ -8,13 +8,29 @@ FROM ros:humble-ros-base
 SHELL ["/bin/bash", "-c"]
 ENV DEBIAN_FRONTEND=noninteractive
 # rmw_fastrtps_dynamic_cpp lets tools such as the SMAROBIX Insights probe read ros2_control on
-# Humble.
+# Humble. lttng-tools and liblttng-ust-dev are for tracing the ROS 2 nodes with LTTng, below.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ros-humble-clearpath-simulator ros-humble-clearpath-viz ros-humble-clearpath-config \
       ros-humble-moveit ros-humble-ros2controlcli git \
-      ros-humble-rmw-fastrtps-dynamic-cpp \
+      ros-humble-rmw-fastrtps-dynamic-cpp lttng-tools liblttng-ust-dev \
       xvfb x11vnc fluxbox novnc websockify xterm mesa-utils libgl1-mesa-dri \
     && rm -rf /var/lib/apt/lists/*
+
+# Humble's tracetools is built without LTTng, so the ROS 2 tracepoints record nothing. The same
+# release is built here with LTTng and put in place of the packaged library; nothing else is
+# rebuilt. start-sim starts the LTTng session daemon.
+RUN V=$(dpkg-query -W -f='${Version}' ros-humble-tracetools | cut -d- -f1) \
+ && git clone -q --depth 1 --branch "$V" https://github.com/ros2/ros2_tracing /tmp/ros2_tracing \
+ && source /opt/ros/humble/setup.bash \
+ && cmake -S /tmp/ros2_tracing/tracetools -B /tmp/tracetools -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
+ && cmake --build /tmp/tracetools -j"$(nproc)" \
+ && dpkg-divert --local --rename --add /opt/ros/humble/lib/libtracetools.so \
+ && install -m 0644 /tmp/tracetools/libtracetools.so /opt/ros/humble/lib/libtracetools.so \
+ && rm -rf /tmp/ros2_tracing /tmp/tracetools
+
+# The base image's /etc/machine-id is empty, so tools that tell machines apart by it, such as the
+# SMAROBIX Insights probe, make up a new one each time they look. The image gets its own.
+RUN [ -s /etc/machine-id ] || tr -d '-' < /proc/sys/kernel/random/uuid > /etc/machine-id
 
 # The GoFa's description and meshes, and ABB's colours, at a fixed commit of ros-industrial/abb
 # (Apache-2.0). Only files are used, so nothing is built.

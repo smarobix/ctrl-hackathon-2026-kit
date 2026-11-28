@@ -15,7 +15,7 @@ services:
     ipc: host
     # Capabilities and the host's PID namespace for observability tools inside the container,
     # such as the SMAROBIX Insights probe: topic rates, the process behind each node, process exits.
-    cap_add: [BPF, PERFMON, SYS_ADMIN, SYS_PTRACE, NET_ADMIN]
+    cap_add: [BPF, PERFMON, SYS_ADMIN, SYS_PTRACE, NET_ADMIN, NET_RAW]
     pid: host
     environment:
       - OMNI_KIT_ACCEPT_EULA=${ACCEPT_EULA:-}
@@ -52,11 +52,13 @@ services:
     ipc: host
     # Capabilities and the host's PID namespace for observability tools inside the container,
     # such as the SMAROBIX Insights probe: topic rates, the process behind each node, process exits.
-    cap_add: [BPF, PERFMON, SYS_ADMIN, SYS_PTRACE, NET_ADMIN]
+    cap_add: [BPF, PERFMON, SYS_ADMIN, SYS_PTRACE, NET_ADMIN, NET_RAW]
     pid: host
     environment:
       - ROS_DOMAIN_ID=1
       - CYCLONEDDS_URI=file:///opt/kit/cyclonedds-lo.xml
     volumes:
       - ../unitree-mujoco/examples:/root/examples
-    command: sleep infinity
+    # LTTng's session daemon, so the ROS 2 nodes started in here can be traced (ros2 trace, or the
+    # SMAROBIX Insights probe); then the container idles. User space only: no kernel modules.
+    command: [bash, -c, "lttng-sessiond --daemonize --no-kernel; exec sleep infinity"]
