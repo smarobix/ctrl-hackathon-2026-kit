@@ -9,13 +9,32 @@ ARG ROS_DISTRO
 SHELL ["/bin/bash", "-c"]
 ENV DEBIAN_FRONTEND=noninteractive
 # rmw_fastrtps_dynamic_cpp lets tools such as the SMAROBIX Insights probe read ros2_control on
-# Humble.
+# Humble. lttng-tools and liblttng-ust-dev are for tracing the ROS 2 nodes with LTTng, below.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ros-${ROS_DISTRO}-rmw-cyclonedds-cpp ros-${ROS_DISTRO}-rosidl-generator-dds-idl \
-      ros-${ROS_DISTRO}-rmw-fastrtps-dynamic-cpp \
+      ros-${ROS_DISTRO}-rmw-fastrtps-dynamic-cpp lttng-tools liblttng-ust-dev \
       python3-venv python3-dev python3-pip python3-colcon-common-extensions build-essential cmake git \
       xvfb x11vnc fluxbox novnc websockify xterm libglfw3 libgl1 libegl1 libgl1-mesa-dri mesa-utils libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
+
+# Humble's tracetools is built without LTTng, so the ROS 2 tracepoints record nothing. The same
+# release is built here with LTTng and put in place of the packaged library; nothing else is
+# rebuilt. Later distributions ship it with LTTng and are left alone. The ros service starts the
+# LTTng session daemon.
+RUN if ! grep -q '^#define TRACETOOLS_LTTNG_ENABLED' /opt/ros/${ROS_DISTRO}/include/tracetools/tracetools/config.h; then \
+      V=$(dpkg-query -W -f='${Version}' ros-${ROS_DISTRO}-tracetools | cut -d- -f1) \
+      && git clone -q --depth 1 --branch "$V" https://github.com/ros2/ros2_tracing /tmp/ros2_tracing \
+      && source /opt/ros/${ROS_DISTRO}/setup.bash \
+      && cmake -S /tmp/ros2_tracing/tracetools -B /tmp/tracetools -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
+      && cmake --build /tmp/tracetools -j"$(nproc)" \
+      && dpkg-divert --local --rename --add /opt/ros/${ROS_DISTRO}/lib/libtracetools.so \
+      && install -m 0644 /tmp/tracetools/libtracetools.so /opt/ros/${ROS_DISTRO}/lib/libtracetools.so \
+      && rm -rf /tmp/ros2_tracing /tmp/tracetools; \
+    fi
+
+# The base image's /etc/machine-id is empty, so tools that tell machines apart by it, such as the
+# SMAROBIX Insights probe, make up a new one each time they look. The image gets its own.
+RUN [ -s /etc/machine-id ] || tr -d '-' < /proc/sys/kernel/random/uuid > /etc/machine-id
 
 # Robot side: the Cyclone DDS version unitree_sdk2 is built on, apart from ROS 2's own.
 RUN git clone --depth 1 --branch 0.10.2 https://github.com/eclipse-cyclonedds/cyclonedds /tmp/cyclonedds \

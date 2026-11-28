@@ -10,7 +10,7 @@ services:
     ipc: host
     # Capabilities and the host's PID namespace for observability tools inside the container,
     # such as the SMAROBIX Insights probe: topic rates, the process behind each node, process exits.
-    cap_add: [BPF, PERFMON, SYS_ADMIN, SYS_PTRACE, NET_ADMIN]
+    cap_add: [BPF, PERFMON, SYS_ADMIN, SYS_PTRACE, NET_ADMIN, NET_RAW]
     pid: host
     environment:
       - NOVNC_PORT=6080

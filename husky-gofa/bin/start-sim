@@ -11,6 +11,10 @@ SETUP=/root/clearpath
 mkdir -p "$SETUP"
 [ -f "$SETUP/robot.yaml" ] || cp /opt/kit/robot.yaml "$SETUP/robot.yaml"
 
+# LTTng's session daemon, before any ROS 2 node, so the nodes can be traced (ros2 trace, or the
+# SMAROBIX Insights probe). User space only: a container has no LTTng kernel modules.
+lttng-sessiond --daemonize --no-kernel || echo "LTTng session daemon not started; tracing is off"
+
 desktop &
 sleep 2
 export DISPLAY=:1
